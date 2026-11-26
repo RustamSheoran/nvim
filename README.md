@@ -55,8 +55,7 @@ bash setup.sh
 - **Config Backup:** Moves any existing `~/.config/nvim` to `~/.config/nvim.bak`.
 - **System Detection:** Detects Arch Linux (`pacman`, `/proc`) or macOS (`brew`).
 - **Non-Interactive Package Installation:** Automatically installs compilers and tools (`pacman -S --noconfirm --needed neovim gcc clang mold nodejs` on Arch Linux, or `brew install neovim gcc llvm mold node` on macOS). Only prompts once for `sudo` password if needed.
-- **Stack Limit Expansion:** Permanently writes 256 MB stack limits (`ulimit -s 262144` on Arch Linux, `ulimit -s 65520` on macOS) into `~/.bashrc` and `~/.zshrc`.
-- **GCC Precompiled Headers:** Automatically locates `bits/stdc++.h` and compiles `bits/stdc++.h.gch` for instant compilation (~0.27s on ancient i5-4430 / ~70-80 ms on modern hardware).
+- **GCC Precompiled Headers:** Automatically locates `bits/stdc++.h` and compiles `C++17` precompiled headers (`c++17_O2.gch` and `c++17.gch`) for instant compilation (~0.27s on ancient i5-4430 / ~70-80 ms on modern hardware).
 
 ---
 
