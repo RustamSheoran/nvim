@@ -52,34 +52,7 @@ if [ "$OS" = "Linux" ]; then
     echo "[*] Installing required packages via pacman (neovim, gcc, clang, mold, nodejs, sqlite, curl, ripgrep, fd, ttf-jetbrains-mono-nerd)..."
     sudo pacman -S --noconfirm --needed neovim gcc clang mold nodejs sqlite curl ripgrep fd ttf-jetbrains-mono-nerd
 
-    # 3. Stack limit increase for Linux (256 MB = 262144 KB)
-    echo "[*] Configuring 256 MB stack limit for Arch Linux..."
-    for rc in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile"; do
-        if [ ! -f "$rc" ]; then
-            touch "$rc"
-        fi
-        if ! grep -q "ulimit -s 262144" "$rc"; then
-            echo "ulimit -s 262144 2>/dev/null" >> "$rc"
-            echo "    Added ulimit -s 262144 to $rc"
-        fi
-    done
-    if [ -d "$HOME/.config/fish" ]; then
-        FISH_CONF="$HOME/.config/fish/config.fish"
-        if [ ! -f "$FISH_CONF" ]; then
-            touch "$FISH_CONF"
-        fi
-        if ! grep -q "ulimit -s 262144" "$FISH_CONF"; then
-            echo "ulimit -s 262144 2>/dev/null" >> "$FISH_CONF"
-            echo "    Added ulimit -s 262144 to $FISH_CONF"
-        fi
-    fi
-    if [ -d "/etc/security/limits.d" ]; then
-        echo "[*] Setting system-wide stack limit in /etc/security/limits.d/99-cp-stack.conf..."
-        echo -e "* soft stack 262144\n* hard stack 262144" | sudo tee /etc/security/limits.d/99-cp-stack.conf >/dev/null || true
-    fi
-    ulimit -s 262144 2>/dev/null || true
-
-    # 4. Precompile bits/stdc++.h for C++17, C++20, and C++23 on Arch Linux
+    # 3. Precompile bits/stdc++.h for C++17 on Arch Linux
     echo "[*] Locating bits/stdc++.h for GCC..."
     BITS_HEADER=$(find /usr/include/c++ -path "*/bits/stdc++.h" ! -path "*/32/*" 2>/dev/null | head -n 1)
 
@@ -89,14 +62,14 @@ if [ "$OS" = "Linux" ]; then
         echo "[*] Creating PCH directory: $GCH_DIR..."
         sudo mkdir -p "$GCH_DIR"
 
-        for std in c++17 c++20 c++23; do
+        for std in c++17; do
             echo "[*] Precompiling for $std (-O2)..."
             sudo g++ -O2 -std=$std -x c++-header "$BITS_HEADER" -o "$GCH_DIR/${std}_O2.gch"
             echo "[*] Precompiling for $std (debug)..."
             sudo g++ -std=$std -x c++-header "$BITS_HEADER" -o "$GCH_DIR/${std}.gch"
         done
 
-        echo "[*] GCC Precompiled Headers for C++17, C++20, and C++23 successfully created!"
+        echo "[*] GCC Precompiled Headers for C++17 successfully created!"
     else
         echo "[!] Warning: bits/stdc++.h not found under /usr/include/c++."
     fi
@@ -117,20 +90,7 @@ elif [ "$OS" = "Darwin" ]; then
     echo "[*] Installing JetBrains Mono Nerd Font via Homebrew..."
     brew install --cask font-jetbrains-mono-nerd-font 2>/dev/null || true
 
-    # 3. Stack limit increase for macOS (Darwin max shell limit: 65520 KB)
-    echo "[*] Configuring stack limit for macOS..."
-    for rc in "$HOME/.zshrc" "$HOME/.bash_profile" "$HOME/.bashrc" "$HOME/.profile"; do
-        if [ ! -f "$rc" ]; then
-            touch "$rc"
-        fi
-        if ! grep -q "ulimit -s 65520" "$rc"; then
-            echo "ulimit -s 65520 2>/dev/null" >> "$rc"
-            echo "    Added ulimit -s 65520 to $rc"
-        fi
-    done
-    ulimit -s 65520 2>/dev/null || true
-
-    # 4. Setup and precompile bits/stdc++.h for macOS
+    # 3. Setup and precompile bits/stdc++.h for macOS
     echo "[*] Configuring bits/stdc++.h for macOS..."
     for base_inc in "/opt/homebrew/include" "/usr/local/include"; do
         if [ -d "$base_inc" ] || [ -d "$(dirname "$base_inc")" ]; then
@@ -171,7 +131,7 @@ elif [ "$OS" = "Darwin" ]; then
                 else
                     sudo mkdir -p "$MACOS_GCH_DIR" 2>/dev/null || true
                 fi
-                for std in c++17 c++20 c++23; do
+                for std in c++17; do
                     echo "[*] Precompiling for $std (-O2) with $GXX_BIN..."
                     if [ -w "$MACOS_GCH_DIR" ]; then
                         $GXX_BIN -O2 -std=$std -x c++-header "$TARGET_HEADER" -o "$MACOS_GCH_DIR/${std}_O2.gch" 2>/dev/null || true
@@ -181,7 +141,7 @@ elif [ "$OS" = "Darwin" ]; then
                         sudo $GXX_BIN -std=$std -x c++-header "$TARGET_HEADER" -o "$MACOS_GCH_DIR/${std}.gch" 2>/dev/null || true
                     fi
                 done
-                echo "[*] macOS GCC Precompiled Headers for C++17, C++20, and C++23 successfully created!"
+                echo "[*] macOS GCC Precompiled Headers for C++17 successfully created!"
             fi
         fi
     done

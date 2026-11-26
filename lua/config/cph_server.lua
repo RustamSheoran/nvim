@@ -853,7 +853,7 @@ function M.submit(url, filepath)
 
     -- 2. AddressSanitizer & UndefinedBehaviorSanitizer Sanity Check
     local asan_bin = "/tmp/__cph_asan_check"
-    local asan_cmd = { "g++", "-O2", "-std=c++17" }
+    local asan_cmd = { "g++", "-O2", "-std=c++17", "-D_GLIBCXX_ASSERTIONS" }
     if vim.fn.executable("mold") == 1 and (vim.uv or vim.loop).os_uname().sysname == "Linux" then
       table.insert(asan_cmd, "-fuse-ld=mold")
     end

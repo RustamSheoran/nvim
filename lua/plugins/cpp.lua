@@ -68,7 +68,7 @@ return {
             "--function-arg-placeholders",
             "--pch-storage=memory",
             "--limit-results=50",
-            "-j=4",
+            "-j=1",
           },
         },
       },

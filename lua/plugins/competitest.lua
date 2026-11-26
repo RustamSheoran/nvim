@@ -126,7 +126,7 @@ return {
       cpp = {
         exec = "g++",
         args = (function()
-          local args = { "-O2", "-std=c++17", "-D_GLIBCXX_ASSERTIONS" }
+          local args = { "-O2", "-std=c++17" }
           if vim.fn.executable("mold") == 1 and (vim.uv or vim.loop).os_uname().sysname == "Linux" then
             table.insert(args, "-fuse-ld=mold")
           end
