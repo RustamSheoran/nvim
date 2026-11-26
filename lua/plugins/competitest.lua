@@ -231,7 +231,71 @@ return {
     })
   end,
   keys = {
-    { "<leader>rr", "<cmd>CompetiTest run<cr>", desc = "Run Testcases" },
+    {
+      "<leader>rr",
+      function()
+        local bufnr = vim.api.nvim_get_current_buf()
+        local file = vim.api.nvim_buf_get_name(bufnr)
+        if file == "" then
+          vim.cmd("CompetiTest run")
+          return
+        end
+
+        vim.cmd("silent! write")
+        require("competitest.config").load_buffer_config(bufnr)
+        local tctbl = require("competitest.testcases").buf_get_testcases(bufnr)
+        if next(tctbl) ~= nil then
+          vim.cmd("CompetiTest run")
+          return
+        end
+
+        local ft = vim.bo[bufnr].filetype
+        local dir = vim.fn.fnamemodify(file, ":h")
+        local src = vim.fn.fnamemodify(file, ":t")
+        local bin = vim.fn.fnamemodify(file, ":t:r")
+        local q_src = vim.fn.shellescape(src)
+        local q_bin = vim.fn.shellescape(bin)
+        local mold_flag = (vim.fn.executable("mold") == 1 and (vim.uv or vim.loop).os_uname().sysname == "Linux") and "-fuse-ld=mold " or ""
+
+        local run_block
+        if ft == "cpp" or ft == "c" then
+          local compiler = (ft == "cpp") and ("g++ -O2 -std=c++17 " .. mold_flag) or "gcc -O2 "
+          run_block = string.format(
+            [[printf '\033[1;34m=== COMPILING %s ===\033[0m\n' && if %s%s -o %s; then printf '\033[1;32m=== OUTPUT (./%s) ===\033[0m\n' && ./%s || true; else printf '\033[1;31mCompilation failed!\033[0m\n'; fi]],
+            src, compiler, q_src, q_bin, bin, q_bin
+          )
+        elseif ft == "python" then
+          run_block = string.format(
+            [[printf '\033[1;32m=== OUTPUT (python3 %s) ===\033[0m\n' && python3 %s || true]],
+            src, q_src
+          )
+        else
+          vim.cmd("CompetiTest run")
+          return
+        end
+
+        local cmd = string.format(
+          [[cd %s && (ulimit -s 262144 2>/dev/null || ulimit -s 65520 2>/dev/null || true) && %s && printf '\n\033[1;33m--------------------------------------------------\033[0m\nDone. Press Enter to close...' && read dummy]],
+          vim.fn.shellescape(dir),
+          run_block
+        )
+
+        if Snacks and Snacks.terminal then
+          Snacks.terminal.open(cmd, {
+            cwd = dir,
+            auto_close = false,
+            win = {
+              on_buf = function(self)
+                vim.keymap.set("n", "q", function() self:close() end, { buffer = self.buf, silent = true, desc = "Close terminal" })
+              end,
+            },
+          })
+        else
+          vim.cmd("botright 15split | terminal " .. cmd)
+        end
+      end,
+      desc = "Run Testcases",
+    },
     { "<leader>rp", "<cmd>Cp claim<cr>", desc = "Claim CP Server" },
     { "<leader>ra", "<cmd>CompetiTest add_testcase<cr>", desc = "Add Testcase" },
     { "<leader>re", "<cmd>CompetiTest edit_testcase<cr>", desc = "Edit Testcase" },
