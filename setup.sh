@@ -49,8 +49,8 @@ if [ "$OS" = "Linux" ]; then
     fi
 
     echo "[*] Detected Arch Linux environment."
-    echo "[*] Installing required packages via pacman (neovim, gcc, clang, mold, nodejs, sqlite, curl, ripgrep, fd, ttf-jetbrains-mono-nerd)..."
-    sudo pacman -S --noconfirm --needed neovim gcc clang mold nodejs sqlite curl ripgrep fd ttf-jetbrains-mono-nerd
+    echo "[*] Installing required packages via pacman (neovim, gcc, clang, mold, nodejs, sqlite, curl, ripgrep, fd)..."
+    sudo pacman -S --noconfirm --needed neovim gcc clang mold nodejs sqlite curl ripgrep fd 
 
     # 3. Precompile bits/stdc++.h for C++17 on Arch Linux
     echo "[*] Locating bits/stdc++.h for GCC..."
