@@ -128,7 +128,7 @@ return {
             return true
           end,
           prepend_args = {
-            "--style={BasedOnStyle: Google, AllowShortFunctionsOnASingleLine: InlineOnly, KeepEmptyLines: {AtStartOfBlock: true}}",
+            "--style={BasedOnStyle: Google, AllowShortFunctionsOnASingleLine: InlineOnly, KeepEmptyLines: {AtStartOfBlock: true}, ReflowComments: false}",
           },
         },
       },

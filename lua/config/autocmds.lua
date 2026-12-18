@@ -276,6 +276,14 @@ if vim.v.vim_did_enter == 1 then
   end, 2500)
 end
 
+-- Never auto-wrap long comments into multiple lines while typing
+vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("NoCommentAutoWrap", { clear = true }),
+  callback = function()
+    vim.opt_local.formatoptions:remove("c")
+  end,
+})
+
 return M
 
 
