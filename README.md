@@ -1774,3 +1774,50 @@ int main() {
 
 ## Note for Omarchy Users
 If you are running Omarchy OS, this Neovim configuration is entirely independent of the OS config files. Omarchy updates will never touch your `~/.config/nvim/` folder, so keeping your config backed up on GitHub guarantees your CP setup is always safe.
+
+## Optional Shell Helpers (`~/.bashrc`)
+
+Paste any of these into your `~/.bashrc` (then run `source ~/.bashrc`) for quick CP and git shortcuts from the terminal:
+
+```bash
+# Expand process call stack to 256MB (prevents false recursion segfaults on deep DFS)
+ulimit -s 262144 2>/dev/null
+
+# Quick navigation aliases
+alias cf='cd ~/cp && nvim'
+alias gtn='cd ~/.config/nvim'
+alias n='nvim'
+alias t='tmux attach || tmux new -s Work'
+alias ls='eza -lh --group-directories-first --icons=auto'
+
+# Quick C++17 compile & run from terminal
+cpr() {
+  if [ -z "$1" ]; then echo "Usage: cpr <file.cpp>" >&2; return 1; fi
+  g++ -O2 -std=c++17 -fuse-ld=mold "$1" -o /tmp/__cp_out && /tmp/__cp_out
+}
+
+# Quick C++17 compile & run with ASan + UBSan from terminal
+cpsan() {
+  if [ -z "$1" ]; then echo "Usage: cpsan <file.cpp>" >&2; return 1; fi
+  g++ -O2 -std=c++17 -D_GLIBCXX_ASSERTIONS -fsanitize=address,undefined -g "$1" -o /tmp/__cp_san && /tmp/__cp_san
+}
+
+# Stage, commit, and push in one command
+gph() {
+  if [ -z "$*" ]; then
+    echo "Usage: gph <commit message>" >&2
+    return 1
+  fi
+  git add . && git commit -m "$*" && git push
+}
+```
+
+- **`ulimit -s 262144`**: raises the shell call stack limit to 256 MB (matches Codeforces/Meta Hacker Cup).
+- **`cf`**: jumps into `~/cp` and opens Neovim (activates CP mode).
+- **`gtn`**: jumps into `~/.config/nvim`.
+- **`n`**: opens Neovim.
+- **`t`**: attaches to your existing tmux session, or starts a new one named `Work`.
+- **`ls`**: colored long listing with directories first and icons. Requires **`eza`** (`sudo pacman -S eza` on Arch).
+- **`cpr <file.cpp>`**: compiles with `-O2 -std=c++17 -fuse-ld=mold` and runs it immediately.
+- **`cpsan <file.cpp>`**: compiles with AddressSanitizer + UndefinedBehaviorSanitizer + `_GLIBCXX_ASSERTIONS` and runs it to catch out-of-bounds/UB.
+- **`gph '<message>'`**: runs `git add . && git commit -m "$*" && git push`. Wrap the message in quotes if it contains `<`, `>`, or `&`.
