@@ -87,6 +87,9 @@ return {
   "xeluxee/competitest.nvim",
   dependencies = "MunifTanjim/nui.nvim",
   lazy = false,
+  cond = function()
+    return require("config.cp_mode").is_active()
+  end,
   opts = {
     companion_port = 27121,
     received_problems_prompt_path = false,
@@ -211,8 +214,8 @@ return {
     end
 
     require("competitest").setup(opts)
-    -- Start the CPH submit polling server
-    require("config.cph_server").start()
+    -- Start the CPH submit polling server (prompt if another CP nvim holds ports)
+    require("config.cph_server").start(nil, { prompt_if_busy = true })
 
     -- Keymap 's' inside CompetiTest runner UI to submit solution directly
     vim.api.nvim_create_autocmd("FileType", {

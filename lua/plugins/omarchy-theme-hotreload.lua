@@ -4,6 +4,9 @@ return {
 		dir = vim.fn.stdpath("config"),
 		lazy = false,
 		priority = 1000,
+		cond = function()
+			return vim.fn.filereadable(vim.fn.expand("~/.local/state/omarchy/current/theme/neovim.lua")) == 1
+		end,
 		config = function()
 			local transparency_file = vim.fn.stdpath("config") .. "/plugin/after/transparency.lua"
 

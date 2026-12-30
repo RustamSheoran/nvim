@@ -16,6 +16,11 @@ return {
   {
     "saghen/blink.cmp",
     opts = function(_, opts)
+      -- Only apply CP-specific snippet priority & comment suppression inside ~/cp
+      if not require("config.cp_mode").is_active() then
+        return
+      end
+
       opts.fuzzy = opts.fuzzy or {}
       -- Pure string sorters re-enable blink.cmp's native compiled Rust SIMD engine (40%+ faster)
       opts.fuzzy.sorts = { "exact", "score", "sort_text" }
@@ -163,7 +168,7 @@ return {
         s = true,
         python = true,
         sh = true,
-        ["*"] = false,
+        ["*"] = true,
       },
     },
     config = function(_, opts)

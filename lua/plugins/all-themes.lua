@@ -1,3 +1,8 @@
+-- Only load the extra Omarchy theme pack when running under Omarchy
+if vim.fn.filereadable(vim.fn.expand("~/.local/state/omarchy/current/theme/neovim.lua")) ~= 1 then
+	return {}
+end
+
 return {
 	-- Load all theme plugins but don't apply them
 	-- This ensures all colorschemes are available for hot-reloading

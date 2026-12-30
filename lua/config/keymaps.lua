@@ -187,10 +187,47 @@ pcall(function()
   })
 end)
 
--- Find Files Across PC / Home (<leader><leader>)
+-- Skip extensionless compiled ELF binaries (e.g. C++ executables with no extension)
+local function skip_extensionless_binary(item)
+  local file = item.file or ""
+  local name = file:match("[^/]+$")
+  if not name or name:find(".", 1, true) then
+    return item
+  end
+  local uv = vim.uv or vim.loop
+  local full = (file:sub(1, 1) == "/") and file or ((item.cwd and (item.cwd .. "/") or "") .. file)
+  local st = uv.fs_stat(full)
+  if not st or st.type ~= "file" or bit.band(st.mode, 73) == 0 then
+    return item
+  end
+  local f = io.open(full, "rb")
+  if not f then
+    return item
+  end
+  local head = f:read(4)
+  f:close()
+  if head == "\127ELF" then
+    return false
+  end
+  return item
+end
+
+-- Find Files in Current Dir (<leader><leader>) and Global Home (<leader>f~)
 vim.keymap.set("n", "<leader><leader>", function()
-  Snacks.picker.files({ cwd = vim.fn.expand("~"), hidden = false })
-end, { desc = "Find Files (PC / Home)" })
+  Snacks.picker.files({
+    cwd = vim.fn.getcwd(),
+    hidden = false,
+    transform = skip_extensionless_binary,
+  })
+end, { desc = "Find Files (Current Dir)" })
+
+vim.keymap.set("n", "<leader>f~", function()
+  Snacks.picker.files({
+    cwd = vim.fn.expand("~"),
+    hidden = false,
+    transform = skip_extensionless_binary,
+  })
+end, { desc = "Find Files (Home ~)" })
 
 -- Interactive CP Snippets Picker (<leader>rt or rt)
 local function open_snippets_picker()
@@ -274,3 +311,8 @@ end
 vim.keymap.set("n", "<leader>rt", open_snippets_picker, { desc = "CP Snippets" })
 vim.keymap.set("n", "rt", open_snippets_picker, { desc = "CP Snippets" })
 vim.keymap.set("n", "<leader>sp", open_snippets_picker, { desc = "CP Snippets" })
+
+-- Interactive Search & Replace (<leader>ro in normal and visual mode, global)
+vim.keymap.set({ "n", "x" }, "<leader>ro", function()
+  require("config.replace").start()
+end, { desc = "Interactive Search & Replace" })

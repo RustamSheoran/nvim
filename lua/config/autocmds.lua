@@ -173,14 +173,17 @@ vim.api.nvim_create_autocmd("InsertLeave", {
   end,
 })
 
--- Keep void solve() { ... } with a clean empty line when empty
+-- Keep void solve() { ... } with a clean empty line when empty (CP folder only)
 vim.api.nvim_create_autocmd("BufWritePost", {
   pattern = { "*.cpp" },
   callback = function(args)
-    local buf = args.buf
-    if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
+    if not vim.api.nvim_buf_is_valid(args.buf) or vim.bo[args.buf].buftype ~= "" then
       return
     end
+    if not require("config.cp_mode").is_cp_buf(args.buf) then
+      return
+    end
+    local buf = args.buf
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
     local modified = false
     for i, line in ipairs(lines) do
@@ -209,11 +212,8 @@ local function try_check()
   if cp_health_checked then
     return
   end
-  local cwd = vim.fs.normalize(vim.fn.getcwd())
-  local bufname = vim.fs.normalize(vim.api.nvim_buf_get_name(0))
-  local cp_path = vim.fs.normalize(vim.fn.expand("~/cp"))
-
-  if cwd:find(cp_path, 1, true) or bufname:find(cp_path, 1, true) then
+  local cp_mode = require("config.cp_mode")
+  if cp_mode.is_cp_cwd() or cp_mode.is_cp_buf(0) then
     cp_health_checked = true
     vim.defer_fn(function()
       pcall(function()
@@ -231,25 +231,22 @@ vim.api.nvim_create_autocmd({ "VimEnter", "BufEnter" }, {
 -- Also trigger immediately if autocmds was loaded after VimEnter / initial BufEnter
 try_check()
 
--- Ensure CPH server is started on ports 27121 and 10043 regardless of working directory
-pcall(function()
-  require("config.cph_server").start()
-end)
-
+-- Ensure CPH server is started on ports 27121 and 10043 ONLY inside ~/cp
 vim.api.nvim_create_autocmd("VimEnter", {
   group = vim.api.nvim_create_augroup("CphServerStartup", { clear = true }),
   callback = function()
-    pcall(function()
-      require("config.cph_server").start()
-    end)
+    if require("config.cp_mode").is_active() then
+      pcall(function()
+        require("config.cph_server").start(nil, { prompt_if_busy = true })
+      end)
+    end
   end,
 })
 
 -- If startup buffer is an empty CP template, position at solve immediately
 local cur_buf = vim.api.nvim_get_current_buf()
-local cur_name = vim.fs.normalize(vim.api.nvim_buf_get_name(cur_buf))
-local cp_root = vim.fs.normalize(vim.fn.expand("~/cp"))
-if cur_name:find(cp_root, 1, true) and cur_name:match("%.cpp$") and not vim.b[cur_buf].cp_positioned then
+local cur_name = vim.api.nvim_buf_get_name(cur_buf)
+if require("config.cp_mode").is_cp_buf(cur_buf) and cur_name:match("%.cpp$") and not vim.b[cur_buf].cp_positioned then
   M.position_at_solve(cur_buf, 0, false)
 end
 

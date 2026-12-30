@@ -7,6 +7,7 @@ local current_payload_platform = nil
 local PORTS = { 27121, 10043 }
 local recent_tasks = {}
 local DEDUPE_WINDOW_MS = 2500
+local has_prompted_conflict = false
 
 local function is_duplicate_task(task)
   if not task then return false end
@@ -336,6 +337,18 @@ local function handle_client(client)
           current_payload_platform = nil
         end
 
+      elseif method == "POST" and (path == "/release" or path:match("^/release%?")) then
+        local response = "HTTP/1.1 200 OK\r\n" ..
+                         "Content-Type: application/json\r\n" ..
+                         "Content-Length: 11\r\n\r\n" ..
+                         '{"ok":true}'
+        client:write(response, function()
+          if not client:is_closing() then client:close() end
+          vim.schedule(function()
+            M.stop(true)
+          end)
+        end)
+
       elseif method == "POST" then
         local success, task = pcall(vim.json.decode, body)
         if success and task then
@@ -367,35 +380,47 @@ local function handle_client(client)
   end)
 end
 
-local function get_fuser_ports_str()
-  local fuser_ports = {}
-  for _, port in ipairs(PORTS) do
-    table.insert(fuser_ports, tostring(port) .. "/tcp")
+local function release_other_instances(on_complete)
+  local pending = #PORTS
+  if pending == 0 then
+    if on_complete then vim.schedule(on_complete) end
+    return
   end
-  return table.concat(fuser_ports, " ")
-end
 
-local function reclaim_stale_ports(on_complete, force_all)
-  local my_pid = (vim.uv.os_getpid and vim.uv.os_getpid()) or vim.fn.getpid()
-  local parent_pid = (vim.uv.os_getppid and vim.uv.os_getppid()) or 0
-  local force_flag = force_all and "1" or "0"
-  local fuser_ports = get_fuser_ports_str()
-
-  local script = string.format([[
-    for p in $(fuser %s 2>/dev/null); do
-      if [ "$p" != "$1" ] && [ "$p" != "$2" ]; then
-        if [ "$3" = "1" ] || [ "$(cat /proc/$p/comm 2>/dev/null)" = "nvim" ]; then
-          kill -9 "$p" 2>/dev/null
-        fi
-      fi
-    done
-  ]], fuser_ports)
-
-  vim.system({ "sh", "-c", script, "--", tostring(my_pid), tostring(parent_pid), force_flag }, {}, function()
-    if on_complete then
+  local function done()
+    pending = pending - 1
+    if pending == 0 and on_complete then
       vim.schedule(on_complete)
     end
-  end)
+  end
+
+  for _, port in ipairs(PORTS) do
+    local sock = uv.new_tcp()
+    sock:connect("127.0.0.1", port, function(err)
+      if err then
+        if not sock:is_closing() then sock:close() end
+        done()
+        return
+      end
+      local req = "POST /release HTTP/1.1\r\nHost: 127.0.0.1:" .. tostring(port) .. "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+      sock:write(req, function()
+        if not sock:is_closing() then sock:close() end
+        done()
+      end)
+    end)
+  end
+end
+
+function M.stop(released)
+  local had_servers = #servers > 0
+  for _, item in ipairs(servers) do
+    pcall(function() item.server:close() end)
+  end
+  servers = {}
+  server = nil
+  if released and had_servers then
+    vim.notify("CP ports released to another Neovim session.", vim.log.levels.INFO, { title = "CP Claim", timeout = 1500 })
+  end
 end
 
 local function try_bind_ports()
@@ -426,7 +451,54 @@ local function try_bind_ports()
   return false
 end
 
-function M.start(on_ready)
+local function find_other_nvim_pids(callback)
+  local my_pid = (vim.uv.os_getpid and vim.uv.os_getpid()) or vim.fn.getpid()
+  local parent_pid = (vim.uv.os_getppid and vim.uv.os_getppid()) or 0
+  local fuser_ports = {}
+  for _, port in ipairs(PORTS) do
+    table.insert(fuser_ports, tostring(port) .. "/tcp")
+  end
+  local script = string.format([[
+    for p in $(fuser %s 2>/dev/null); do
+      if [ "$p" != "$1" ] && [ "$p" != "$2" ]; then
+        if [ "$(cat /proc/$p/comm 2>/dev/null)" = "nvim" ]; then
+          echo "$p"
+        fi
+      fi
+    done | sort -u
+  ]], table.concat(fuser_ports, " "))
+
+  vim.system({ "sh", "-c", script, "--", tostring(my_pid), tostring(parent_pid) }, { text = true }, function(obj)
+    local pids = {}
+    if obj.stdout then
+      for line in obj.stdout:gmatch("(%d+)") do
+        table.insert(pids, tonumber(line))
+      end
+    end
+    vim.schedule(function()
+      callback(pids)
+    end)
+  end)
+end
+
+local function close_other_nvim_pids(pids, on_complete)
+  if #pids == 0 then
+    if on_complete then vim.schedule(on_complete) end
+    return
+  end
+  local args = { "kill", "-TERM" }
+  for _, pid in ipairs(pids) do
+    table.insert(args, tostring(pid))
+  end
+  vim.system(args, {}, function()
+    vim.schedule(function()
+      if on_complete then on_complete() end
+    end)
+  end)
+end
+
+function M.start(on_ready, opts)
+  opts = opts or {}
   if #servers > 0 then
     if on_ready then on_ready(true, servers) end
     return true
@@ -442,42 +514,78 @@ function M.start(on_ready)
     return true
   end
 
-  -- If initial bind failed, reclaim stale ports asynchronously without blocking UI
-  reclaim_stale_ports(function()
-    vim.defer_fn(function()
-      local ok = try_bind_ports()
-      if on_ready then on_ready(ok, servers) end
-    end, 50)
-  end, false)
+  -- Only prompt on startup in CP mode when explicitly requested (once per session)
+  if opts.prompt_if_busy and not has_prompted_conflict then
+    has_prompted_conflict = true
+    find_other_nvim_pids(function(pids)
+      if #pids == 0 then
+        if on_ready then on_ready(false, servers) end
+        return
+      end
 
+      local function show_prompt()
+        local msg = string.format(
+          "Another Neovim session is already open in CP mode (ports %s).\n" ..
+          "If you don't close it (or take over the ports), you won't be able to submit using <leader>rs.\n\n" ..
+          "What would you like to do?",
+          table.concat(PORTS, ", ")
+        )
+        local choice = vim.fn.confirm(
+          msg,
+          "&Close other nvim\n&Take ports only\n&Keep both (no <leader>rs)",
+          1
+        )
+        if choice == 1 then
+          close_other_nvim_pids(pids, function()
+            vim.defer_fn(function()
+              local ok = try_bind_ports()
+              if ok then
+                vim.notify("Closed other Neovim session and claimed CP ports.", vim.log.levels.INFO, { title = "CP Server", timeout = 2000 })
+              else
+                vim.notify("Could not bind CP ports yet. Try <leader>rp in a moment.", vim.log.levels.WARN, { title = "CP Server", timeout = 3000 })
+              end
+              if on_ready then on_ready(ok, servers) end
+            end, 250)
+          end)
+        elseif choice == 2 then
+          M.claim(on_ready)
+        else
+          vim.notify("Keeping both sessions open. <leader>rs won't work here until you press <leader>rp.", vim.log.levels.WARN, { title = "CP Server", timeout = 3500 })
+          if on_ready then on_ready(false, servers) end
+        end
+      end
+
+      if vim.v.vim_did_enter == 1 then
+        vim.schedule(show_prompt)
+      else
+        vim.api.nvim_create_autocmd("VimEnter", {
+          once = true,
+          callback = function()
+            vim.schedule(show_prompt)
+          end,
+        })
+      end
+    end)
+    return false
+  end
+
+  if on_ready then on_ready(false, servers) end
   return false
 end
 
 function M.restart(on_ready)
-  for _, item in ipairs(servers) do
-    pcall(function() item.server:close() end)
-  end
-  servers = {}
-  server = nil
-
-  -- Fully non-blocking async port reclamation and bind
-  reclaim_stale_ports(function()
-    vim.defer_fn(function()
-      local ok = try_bind_ports()
-      if on_ready then on_ready(ok, servers) end
-    end, 50)
-  end, false)
+  M.stop(false)
+  vim.defer_fn(function()
+    local ok = try_bind_ports()
+    if on_ready then on_ready(ok, servers) end
+  end, 50)
 end
 
 function M.claim(on_ready)
-  for _, item in ipairs(servers) do
-    pcall(function() item.server:close() end)
-  end
-  servers = {}
-  server = nil
+  M.stop(false)
 
-  -- Forcefully reclaim ports from any other process and bind to this session
-  reclaim_stale_ports(function()
+  -- Ask any other Neovim instance holding the ports to release them gracefully
+  release_other_instances(function()
     vim.defer_fn(function()
       local ok = try_bind_ports()
       local active_ports = {}
@@ -491,11 +599,11 @@ function M.claim(on_ready)
         if ok and #active_ports > 0 then
           vim.notify("🎯 CP ports claimed (" .. table.concat(active_ports, ", ") .. ") for this Neovim session!", vim.log.levels.INFO, { title = "CP Claim", timeout = 1000 })
         else
-          vim.notify("❌ Failed to claim CP ports (" .. table.concat(PORTS, ", ") .. ").", vim.log.levels.ERROR, { title = "CP Claim", timeout = 4000 })
+          vim.notify("❌ Failed to claim CP ports (" .. table.concat(PORTS, ", ") .. "). Another non-responsive process may be using them.", vim.log.levels.ERROR, { title = "CP Claim", timeout = 4000 })
         end
       end
-    end, 60)
-  end, true)
+    end, 80)
+  end)
 end
 
 local function notify_server_status(servers_list)
