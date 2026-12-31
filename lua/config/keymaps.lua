@@ -316,3 +316,54 @@ vim.keymap.set("n", "<leader>sp", open_snippets_picker, { desc = "CP Snippets" }
 vim.keymap.set({ "n", "x" }, "<leader>ro", function()
   require("config.replace").start()
 end, { desc = "Interactive Search & Replace" })
+
+-- Format only the function enclosing the cursor (<leader>cg)
+local func_node_types = {
+  function_definition = true,
+  method_definition = true,
+  function_declaration = true,
+  function_item = true,
+  function_statement = true,
+  local_function = true,
+  method_declaration = true,
+  constructor_declaration = true,
+}
+
+vim.keymap.set("n", "<leader>cg", function()
+  local ok_ts, node = pcall(vim.treesitter.get_node)
+  if not ok_ts or not node then
+    vim.notify("No Treesitter parser available for this buffer.", vim.log.levels.WARN, { title = "Format Function" })
+    return
+  end
+
+  local func_node = nil
+  local cur = node
+  while cur do
+    if func_node_types[cur:type()] then
+      func_node = cur
+      break
+    end
+    cur = cur:parent()
+  end
+
+  if not func_node then
+    vim.notify("Cursor is not inside a function.", vim.log.levels.WARN, { title = "Format Function" })
+    return
+  end
+
+  local sr, _, er, ec = func_node:range()
+  local ok_cf, conform = pcall(require, "conform")
+  if ok_cf then
+    conform.format({
+      bufnr = vim.api.nvim_get_current_buf(),
+      async = false,
+      lsp_format = "fallback",
+      range = {
+        start = { sr + 1, 0 },
+        ["end"] = { er + 1, ec },
+      },
+    })
+  else
+    vim.notify("conform.nvim is not available.", vim.log.levels.ERROR, { title = "Format Function" })
+  end
+end, { desc = "Format Current Function" })
